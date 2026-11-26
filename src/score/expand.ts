@@ -39,6 +39,7 @@ export function expandScore(score: Score): PerfEvent[] {
           pass,
           times: node.times,
           endingLabel: null,
+          endingId: null,
         };
 
         // 主体：每一遍都重新 walk，内层反复状态（第几遍）自然重置
@@ -49,7 +50,7 @@ export function expandScore(score: Score): PerfEvent[] {
         if (ending) {
           walk(ending.body, [
             ...path,
-            { ...baseLayer, endingLabel: ending.label },
+            { ...baseLayer, endingLabel: ending.label, endingId: ending.id },
           ]);
         }
       }

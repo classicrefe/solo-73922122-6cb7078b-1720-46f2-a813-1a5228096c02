@@ -160,3 +160,130 @@ describe('翻谱器网页交互（jsdom 集成）', () => {
     expect(selected.getAttribute('data-index')).toBe('7');
   });
 });
+
+describe('尾句互换（改谱）', () => {
+  function openSwapAndPickInner() {
+    fireEvent.click(screen.getByTestId('btn-open-swap'));
+    const select = screen.getByTestId('swap-repeat-select') as HTMLSelectElement;
+    const opt = Array.from(select.options).find((o) => o.textContent?.includes('内层'));
+    expect(opt).toBeTruthy();
+    fireEvent.change(select, { target: { value: opt!.value } });
+  }
+
+  it('互换内层反复的两个尾句：新顺序生效、当前页与循环跟随原小节、改动写回 JSON', () => {
+    render(<App />);
+
+    // 当前页停在 #4（m4，外1 内1 第一尾句），循环 #4 ↔ #6（两条内层尾句）
+    fireEvent.click(row(3));
+    fireEvent.click(screen.getByTestId('btn-mark-start'));
+    fireEvent.click(row(5));
+    fireEvent.click(screen.getByTestId('btn-mark-end'));
+    fireEvent.click(row(3));
+    expect(screen.getByTestId('current-measure-no')).toHaveTextContent('4');
+    expect(screen.getByTestId('loop-range')).toHaveTextContent('#4 第4小节');
+    expect(screen.getByTestId('loop-range')).toHaveTextContent('#6 第5小节');
+
+    openSwapAndPickInner();
+    expect(screen.getByTestId('swap-preview')).toHaveTextContent('可以互换');
+    fireEvent.click(screen.getByTestId('swap-apply'));
+
+    // 对话框关闭 + 成功提示
+    expect(screen.queryByTestId('swap-dialog')).toBeNull();
+    expect(screen.getByTestId('notice')).toHaveTextContent('已互换');
+    expect(screen.getByTestId('notice')).toHaveTextContent('写回 JSON');
+
+    // 当前页跟着 m4 挪到 #6（内层第 2 遍的第一尾句）
+    expect(positionText()).toMatch(/6\s*\/\s*16/);
+    expect(screen.getByTestId('current-measure-no')).toHaveTextContent('4');
+    expect(screen.getByTestId('pass-badges')).toHaveTextContent('B 句（内层） · 第 2/2 遍');
+    expect(screen.getByTestId('ending-badge')).toHaveTextContent('第一尾句');
+
+    // 循环两端换了先后，按新演奏次序归一化：#4 第5小节 ↔ #6 第4小节
+    expect(screen.getByTestId('loop-range')).toHaveTextContent('#4 第5小节');
+    expect(screen.getByTestId('loop-range')).toHaveTextContent('#6 第4小节');
+
+    // 新的演奏顺序：外层两遍都是 3→第二尾句(m5)→3→第一尾句(m4)
+    fireEvent.click(row(3));
+    expect(screen.getByTestId('current-measure-no')).toHaveTextContent('5');
+    expect(screen.getByTestId('ending-badge')).toHaveTextContent('第二尾句');
+    fireEvent.click(row(10)); // 外层第 2 遍的内层第 1 遍尾句
+    expect(screen.getByTestId('current-measure-no')).toHaveTextContent('5');
+    expect(screen.getByTestId('pass-badges')).toHaveTextContent('A 段（外层） · 第 2/2 遍');
+    fireEvent.click(row(12));
+    expect(screen.getByTestId('current-measure-no')).toHaveTextContent('4');
+    expect(screen.getByTestId('ending-badge')).toHaveTextContent('第一尾句');
+
+    // 改动已写回 JSON 原文
+    fireEvent.click(screen.getByTestId('btn-open-json'));
+    const editor = screen.getByTestId('json-editor') as HTMLTextAreaElement;
+    const doc = JSON.parse(editor.value);
+    const inner = doc.body[1].body[1];
+    expect(inner.endings[0].passes).toEqual([2]);
+    expect(inner.endings[1].passes).toEqual([1]);
+    fireEvent.click(screen.getByTestId('json-cancel'));
+  });
+
+  it('选错时提示原因，原谱、当前页和循环都保留', () => {
+    render(<App />);
+
+    // 建立位置 #5 与循环 #3 ↔ #5
+    fireEvent.click(row(2));
+    fireEvent.click(screen.getByTestId('btn-mark-start'));
+    fireEvent.click(row(4));
+    fireEvent.click(screen.getByTestId('btn-mark-end'));
+    expect(positionText()).toMatch(/5\s*\/\s*16/);
+
+    // 打开互换对话框，把遍次 B 也选成第 1 遍（与 A 相同）
+    fireEvent.click(screen.getByTestId('btn-open-swap'));
+    const passB = screen.getByTestId('swap-pass-b') as HTMLSelectElement;
+    fireEvent.change(passB, { target: { value: '1' } });
+
+    // 预览给出原因，确认按钮被禁用
+    expect(screen.getByTestId('swap-preview')).toHaveTextContent('请选择两个不同的遍次');
+    expect(screen.getByTestId('swap-apply')).toBeDisabled();
+
+    // 关闭对话框：原谱、当前页、循环全部保持
+    fireEvent.click(screen.getByTestId('swap-cancel'));
+    expect(screen.getByTestId('score-title')).toHaveTextContent('嵌套反复示例曲');
+    expect(positionText()).toMatch(/5\s*\/\s*16/);
+    expect(screen.getByTestId('loop-range')).toHaveTextContent('#3 第3小节');
+    expect(screen.getByTestId('loop-range')).toHaveTextContent('#5 第3小节');
+    // 演奏顺序未变：#4 仍是 m4
+    fireEvent.click(row(3));
+    expect(screen.getByTestId('current-measure-no')).toHaveTextContent('4');
+  });
+
+  it('刷新（重新挂载）后恢复互换后的谱、当前页与循环', () => {
+    const { unmount } = render(<App />);
+
+    // 当前页 #4（m4），循环 #4 ↔ #6，然后互换内层尾句
+    fireEvent.click(row(3));
+    fireEvent.click(screen.getByTestId('btn-mark-start'));
+    fireEvent.click(row(5));
+    fireEvent.click(screen.getByTestId('btn-mark-end'));
+    fireEvent.click(row(3));
+    openSwapAndPickInner();
+    fireEvent.click(screen.getByTestId('swap-apply'));
+    expect(positionText()).toMatch(/6\s*\/\s*16/);
+
+    // 模拟刷新：卸载后重新挂载（localStorage 保留）
+    unmount();
+    render(<App />);
+
+    // 恢复互换后的当前页：#6 m4（第一尾句已挪到内层第 2 遍）
+    expect(screen.getByTestId('score-title')).toHaveTextContent('嵌套反复示例曲');
+    expect(screen.getAllByTestId('seq-row')).toHaveLength(16);
+    expect(positionText()).toMatch(/6\s*\/\s*16/);
+    expect(screen.getByTestId('current-measure-no')).toHaveTextContent('4');
+    expect(screen.getByTestId('ending-badge')).toHaveTextContent('第一尾句');
+
+    // 恢复互换后的循环：#4 第5小节 ↔ #6 第4小节
+    expect(screen.getByTestId('loop-range')).toHaveTextContent('#4 第5小节');
+    expect(screen.getByTestId('loop-range')).toHaveTextContent('#6 第4小节');
+
+    // 改好的谱生效：#4 现在是 m5（第二尾句挪到内层第 1 遍）
+    fireEvent.click(row(3));
+    expect(screen.getByTestId('current-measure-no')).toHaveTextContent('5');
+    expect(screen.getByTestId('ending-badge')).toHaveTextContent('第二尾句');
+  });
+});

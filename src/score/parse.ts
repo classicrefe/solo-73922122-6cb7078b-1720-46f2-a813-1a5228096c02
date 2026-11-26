@@ -35,13 +35,17 @@ function pickArray(obj: Record<string, unknown>, keys: string[]): unknown[] | un
   return undefined;
 }
 
-const BODY_KEYS = ['body', 'nodes', 'children', 'measures', 'bars', 'sections', 'items', '乐谱', '小节'];
-const NOTES_KEYS = ['notes', 'notation', 'jianpu', 'content', 'score', 'text', '简谱', '音符'];
+export const rawJsonHelpers = { isRecord, pick, pickArray };
+
+const WRAPPER_KEYS = ['score', 'data', '乐谱'];
+export const BODY_KEYS = ['body', 'nodes', 'children', 'measures', 'bars', 'sections', 'items', '乐谱', '小节'];
+export const NOTES_KEYS = ['notes', 'notation', 'jianpu', 'content', 'score', 'text', '简谱', '音符'];
 const NO_KEYS = ['no', 'number', 'measureNo', 'measureNumber', 'bar', '小节号'];
 const TYPE_KEYS = ['type', 'kind', 'nodeType', '类型'];
 const TIMES_KEYS = ['times', 'repeatTimes', 'passesCount', 'count', 'plays', '遍数'];
-const ENDINGS_KEYS = ['endings', 'branches', 'voltas', 'tails', '尾句'];
-const PASSES_KEYS = ['passes', 'pass', 'when', '遍次'];
+export const ENDINGS_KEYS = ['endings', 'branches', 'voltas', 'tails', '尾句'];
+export const PASSES_KEYS = ['passes', 'pass', 'when', '遍次'];
+export { WRAPPER_KEYS };
 
 const MAX_TIMES = 20;
 export const MAX_EVENTS = 20000;
@@ -268,7 +272,7 @@ function normalizeScore(data: unknown): Score {
   let root: unknown = data;
   if (isRecord(root)) {
     // 兼容常见外层包裹：{ score: {...} } / { data: {...} }
-    const wrapper = pick(root, ['score', 'data', '乐谱']);
+    const wrapper = pick(root, WRAPPER_KEYS);
     if (
       (isRecord(wrapper) || Array.isArray(wrapper)) &&
       pickArray(root as Record<string, unknown>, BODY_KEYS) === undefined

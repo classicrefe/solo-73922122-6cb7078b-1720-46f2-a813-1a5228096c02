@@ -51,6 +51,8 @@ export interface LayerPass {
   times: number;
   /** 若事件位于该层某遍的尾句中，这里是尾句名称，否则为 null */
   endingLabel: string | null;
+  /** 所在尾句的稳定 id（不在尾句中为 null）；尾句互换后用于把事件映射回同一尾句 */
+  endingId: string | null;
 }
 
 /** 展开后的一次演奏位置（同一源小节在不同遍次是不同的 PerfEvent） */

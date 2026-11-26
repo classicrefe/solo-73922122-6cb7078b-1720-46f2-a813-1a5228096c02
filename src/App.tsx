@@ -4,9 +4,11 @@ import { LoopBar } from './components/LoopBar';
 import { SequenceList } from './components/SequenceList';
 import { JsonDialog } from './components/JsonDialog';
 import { HelpDialog } from './components/HelpDialog';
+import { SwapDialog } from './components/SwapDialog';
 import { defaultExample, examples } from './score/examples';
 import { expandScore, resolveLoopRange, stepIndex } from './score/expand';
 import { parseScoreText } from './score/parse';
+import { swapRepeatEndings } from './score/swap';
 import { describeEvent } from './score/labels';
 import {
   createInitialState,
@@ -47,6 +49,7 @@ export default function App() {
   const [state, dispatch] = useReducer(turnerReducer, undefined, initState);
   const [jsonOpen, setJsonOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [swapOpen, setSwapOpen] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const noticeTimer = useRef<number | null>(null);
 
@@ -144,6 +147,43 @@ export default function App() {
     [handleApplyJson, notify],
   );
 
+  /**
+   * 尾句互换：成功才 dispatch（写回 JSON、当前页与循环跟随原小节）；
+   * 失败返回原因，谱面 / 位置 / 循环全部原样保留。
+   */
+  const handleSwap = useCallback(
+    (repeatId: string, passA: number, passB: number): string | null => {
+      try {
+        const result = swapRepeatEndings(
+          {
+            source: state.source,
+            score: state.score,
+            events: state.events,
+            index: state.index,
+            marks: state.marks,
+          },
+          repeatId,
+          passA,
+          passB,
+        );
+        dispatch({
+          type: 'LOAD',
+          source: result.source,
+          score: result.score,
+          events: result.events,
+          index: result.index,
+          marks: result.marks,
+        });
+        setSwapOpen(false);
+        notify(result.summary);
+        return null;
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+      }
+    },
+    [state, notify],
+  );
+
   // 键盘翻页（输入框 / 对话框打开时不抢占）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -157,11 +197,15 @@ export default function App() {
           setJsonOpen(false);
           return;
         }
+        if (swapOpen) {
+          setSwapOpen(false);
+          return;
+        }
         handleClearLoop();
         return;
       }
 
-      if (jsonOpen || helpOpen) return;
+      if (jsonOpen || helpOpen || swapOpen) return;
       const target = e.target as HTMLElement | null;
       const typing =
         !!target &&
@@ -211,6 +255,7 @@ export default function App() {
   }, [
     jsonOpen,
     helpOpen,
+    swapOpen,
     handleStep,
     handleMarkStart,
     handleMarkEnd,
@@ -260,6 +305,15 @@ export default function App() {
             onClick={() => setHelpOpen(true)}
           >
             格式说明
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            data-testid="btn-open-swap"
+            title="选中一个反复段里的两遍，交换它们各自的尾句，并写回 JSON"
+            onClick={() => setSwapOpen(true)}
+          >
+            ⇄ 互换尾句
           </button>
           <button
             type="button"
@@ -328,6 +382,16 @@ export default function App() {
         onOpenHelp={() => setHelpOpen(true)}
       />
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      {swapOpen ? (
+        <SwapDialog
+          score={state.score}
+          preferredRepeatId={
+            current.path.length > 0 ? current.path[current.path.length - 1].repeatId : null
+          }
+          onClose={() => setSwapOpen(false)}
+          onApply={handleSwap}
+        />
+      ) : null}
     </div>
   );
 }

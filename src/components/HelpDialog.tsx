@@ -98,6 +98,16 @@ export function HelpDialog({ open, onClose }: HelpDialogProps) {
           </section>
 
           <section>
+            <h3>尾句互换（改谱）</h3>
+            <ol>
+              <li>点顶栏“⇄ 互换尾句”，选中一个反复段里的两个不同遍次；两遍各自绑定了不同尾句时才能互换。</li>
+              <li>确认后改动直接写回 JSON 简谱；尾句若还服务其他遍次，那些遍次安排照旧。</li>
+              <li>当前页与循环端点跟着原小节走：落在被换尾句里的位置随尾句换遍，循环两端若调换先后会按新演奏次序归一化。</li>
+              <li>选错时对话框会说明原因，原谱、当前页与循环都保持不变。</li>
+            </ol>
+          </section>
+
+          <section>
             <h3>快捷键</h3>
             <p>
               <kbd>←</kbd> / <kbd>PageUp</kbd> 上一页；<kbd>→</kbd> / <kbd>Space</kbd> /{' '}
